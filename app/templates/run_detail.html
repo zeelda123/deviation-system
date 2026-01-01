@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="sv">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>{{ item.title }} – {{app_name}}</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <div class="brand">{{app_name}}</div>
+    <div class="muted">{{ item.title }}</div>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="card">
+    <div class="row">
+      <a class="btn secondary" href="/runs{{'?token=' + token if token else ''}}">Tillbaka</a>
+      <a class="btn secondary" href="/api/sample.csv">Exempel-CSV</a>
+      <a class="btn secondary" href="/api/runs/{{item.run_id}}/export_flags.csv{{"?token=" + token if token else ""}}">Exportera flaggor (CSV)</a>
+    </div>
+
+    <h1 style="margin-top:14px;">Sammanfattning</h1>
+    <div class="grid3">
+      <div class="stat">
+        <div class="muted">Totalt flaggor</div>
+        <div class="big">{{ report.summary.total }}</div>
+      </div>
+      <div class="stat">
+        <div class="muted">Hög</div>
+        <div class="big">{{ report.summary.by_severity.high }}</div>
+      </div>
+      <div class="stat">
+        <div class="muted">Medium</div>
+        <div class="big">{{ report.summary.by_severity.medium }}</div>
+      </div>
+    </div>
+
+    <h2>Flaggor</h2>
+    {% if not report.flags %}
+      <p class="muted">(inga)</p>
+    {% else %}
+      <table class="table">
+        <thead>
+          <tr>
+            <th>Allvar</th>
+            <th>Typ</th>
+            <th>Anställd</th>
+            <th>Datum</th>
+            <th>Plats</th>
+            <th>Beskrivning</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for f in report.flags %}
+          <tr>
+            <td><span class="pill {{f.severity}}">{{f.severity}}</span></td>
+            <td><strong>{{f.type}}</strong></td>
+            <td>{{f.employee_name}} <span class="muted">({{f.employee_id}})</span></td>
+            <td class="muted">{{f.date}}</td>
+            <td class="muted">{{f.location}}</td>
+            <td>{{f.message}}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    {% endif %}
+
+    <div class="note muted">
+      Demo: Ingen data sparas externt, men analyser lagras lokalt i databasen för att visa historik. För produktion lägger vi till inloggning, rättighetsstyrning, audit-logg och dataretention.
+    </div>
+  </div>
+</main>
+</body>
+</html>

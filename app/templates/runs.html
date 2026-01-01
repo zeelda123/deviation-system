@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="sv">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Dashboard – {{app_name}}</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <div class="brand">{{app_name}}</div>
+    <div class="muted">Dashboard (senaste analyser)</div>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="card">
+    <div class="row">
+      <a class="btn secondary" href="/">Ny analys</a>
+      <a class="btn secondary" href="/api/sample.csv">Exempel-CSV</a>
+    </div>
+    <h1 style="margin-top:14px;">Analyser</h1>
+
+    {% if not items %}
+      <p class="muted">Inga analyser ännu. Skapa en på startsidan.</p>
+    {% else %}
+      <table class="table">
+        <thead>
+          <tr>
+            <th>Datum</th>
+            <th>Rubrik</th>
+            <th>Fil</th>
+            <th>Rader</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for it in items %}
+            <tr>
+              <td>{{ it.created_at.strftime("%Y-%m-%d %H:%M") }}</td>
+              <td>{{ it.title }}</td>
+              <td class="muted">{{ it.meta.get("filename","") }}</td>
+              <td class="muted">{{ it.meta.get("rows","") }}</td>
+              <td><a class="btn small" href="/runs/{{it.run_id}}{{'?token=' + token if token else ''}}">Öppna</a></td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    {% endif %}
+  </div>
+</main>
+</body>
+</html>

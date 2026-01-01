@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="sv">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>{{app_name}}</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header class="top">
+    <div class="wrap">
+      <div class="brand">{{app_name}}</div>
+      <div class="muted">Kundredo demo: importera från AiAi (CSV/XLSX) → få avvikelser + rapport. Ingen extern lagring.</div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <div class="card">
+      <h1>Ny analys</h1>
+      <p class="muted">
+        Ladda upp export från AiAi (CSV eller Excel). Guiden hjälper dig att matcha kolumner första gången.
+        <br>Tips: Använd testdata utan personuppgifter i demon.
+      </p>
+
+      <div class="row">
+        <a class="btn secondary" href="/api/sample.csv">Ladda ner exempel-CSV</a>
+        <a class="btn secondary" href="/runs">Öppna dashboard</a>
+      </div>
+
+      <hr>
+
+      <form id="form" class="form" enctype="multipart/form-data">
+        <label>Rubrik</label>
+        <input name="title" placeholder="Ex: Vecka 1 – Enhet A" value="Analys">
+
+        <label>Fil (CSV/XLSX)</label>
+        <input id="file" type="file" name="file" accept=".csv,.xlsx,.xls" required>
+
+        <div id="step1" style="margin-top:12px;">
+          <div class="row">
+            <button class="btn" type="button" id="btnPreview">1) Förhandsgranska & matcha kolumner</button>
+            <div id="status" class="muted"></div>
+          </div>
+        </div>
+
+        <div id="mappingBox" class="hidden">
+          <h2>Matcha kolumner</h2>
+          <p class="muted">Vi har försökt gissa. Kontrollera och justera. Detta kan sparas som din AiAi-mall i webbläsaren.</p>
+
+          <div class="grid2">
+            <div>
+              <label>Anställd-ID</label>
+              <select id="m_employee_id"></select>
+              <div class="muted">t.ex. Personnummer/ID</div>
+            </div>
+            <div>
+              <label>Namn</label>
+              <select id="m_employee_name"></select>
+            </div>
+
+            <div>
+              <label>Datum</label>
+              <select id="m_date"></select>
+              <div class="muted">Format: YYYY-MM-DD</div>
+            </div>
+            <div>
+              <label>Starttid</label>
+              <select id="m_start_time"></select>
+              <div class="muted">Format: HH:MM</div>
+            </div>
+
+            <div>
+              <label>Sluttid</label>
+              <select id="m_end_time"></select>
+              <div class="muted">Format: HH:MM (hanterar nattpass)</div>
+            </div>
+            <div>
+              <label>Rast (min)</label>
+              <select id="m_break_minutes"></select>
+              <div class="muted">0 om ingen rast</div>
+            </div>
+
+            <div>
+              <label>Plats / Enhet</label>
+              <select id="m_location"></select>
+            </div>
+            <div>
+              <label>Mall</label>
+              <div class="row">
+                <button class="btn secondary small" type="button" id="btnSavePreset">Spara som “AiAi-mall”</button>
+                <button class="btn secondary small" type="button" id="btnLoadPreset">Ladda “AiAi-mall”</button>
+              </div>
+              <div class="muted">Sparas lokalt i din webbläsare.</div>
+            </div>
+          </div>
+
+          <div style="margin-top:12px;" class="row">
+            <button class="btn" type="submit">2) Analysera</button>
+            <span class="muted">Skapar rapport och dashboard-länk.</span>
+          </div>
+        </div>
+
+        <div id="previewBox" class="hidden" style="margin-top:12px;">
+          <h2>Förhandsgranskning</h2>
+          <div class="muted">Visar upp till 10 rader. Personuppgifter bör maskas i demo.</div>
+          <pre id="preview" style="max-height:220px; overflow:auto;"></pre>
+        </div>
+      </form>
+    </div>
+
+    <div class="card">
+      <h2>Vad systemet flaggar (MVP)</h2>
+      <ul class="muted">
+        <li>Överlappande pass för samma anställd</li>
+        <li>Väldigt långa pass (&gt; 12 timmar efter rast)</li>
+        <li>För kort rast vid längre pass (≥ 6h men &lt; 30 min rast)</li>
+        <li>Dubbelregistrering (identiskt pass)</li>
+      </ul>
+      <div class="note muted">
+        Nästa steg (om du vill): stöd för flera AiAi-exporttyper, fler regler (t.ex. orimliga tider, dubbelbemanning), och PDF/Excel-rapport.
+      </div>
+    </div>
+  </main>
+
+<script>
+const statusEl = document.getElementById("status");
+const fileEl = document.getElementById("file");
+const btnPreview = document.getElementById("btnPreview");
+const mappingBox = document.getElementById("mappingBox");
+const previewBox = document.getElementById("previewBox");
+const previewPre = document.getElementById("preview");
+const form = document.getElementById("form");
+
+const reqFields = ["employee_id","employee_name","date","start_time","end_time","break_minutes","location"];
+
+function setHidden(el, hide){ el.classList.toggle("hidden", hide); }
+
+function fillSelect(sel, columns, selected){
+  sel.innerHTML = "";
+  const opt0 = document.createElement("option");
+  opt0.value = "";
+  opt0.textContent = "— välj kolumn —";
+  sel.appendChild(opt0);
+  columns.forEach(c=>{
+    const o = document.createElement("option");
+    o.value = c;
+    o.textContent = c;
+    if (selected && selected === c) o.selected = true;
+    sel.appendChild(o);
+  });
+}
+
+function getMapping(){
+  const m = {};
+  reqFields.forEach(f=>{
+    m[f] = document.getElementById("m_"+f).value;
+  });
+  return m;
+}
+
+function setMapping(m){
+  reqFields.forEach(f=>{
+    const sel = document.getElementById("m_"+f);
+    if (!sel) return;
+    if (m && m[f]) sel.value = m[f];
+  });
+}
+
+btnPreview.addEventListener("click", async ()=>{
+  if (!fileEl.files || fileEl.files.length === 0) {
+    statusEl.textContent = "Välj en fil först.";
+    return;
+  }
+  statusEl.textContent = "Läser fil…";
+  const fd = new FormData();
+  fd.append("file", fileEl.files[0]);
+
+  try{
+    const res = await fetch("/api/preview" + window.location.search, { method:"POST", body: fd });
+    const data = await res.json();
+    if(!res.ok) throw new Error(data.detail || "Fel vid förhandsgranskning");
+    const cols = data.columns || [];
+    const suggested = data.suggested_mapping || {};
+
+    // Fill selects
+    reqFields.forEach(f=>{
+      fillSelect(document.getElementById("m_"+f), cols, suggested[f] || "");
+    });
+
+    // Show preview
+    previewPre.textContent = JSON.stringify(data.preview_rows || [], null, 2);
+    setHidden(previewBox, false);
+    setHidden(mappingBox, false);
+    statusEl.textContent = "Klart. Matcha kolumner och analysera.";
+  } catch(e){
+    statusEl.textContent = "Fel: " + e.message;
+  }
+});
+
+document.getElementById("btnSavePreset").addEventListener("click", ()=>{
+  const m = getMapping();
+  localStorage.setItem("aiai_mapping_preset", JSON.stringify(m));
+  statusEl.textContent = "AiAi-mall sparad lokalt.";
+});
+document.getElementById("btnLoadPreset").addEventListener("click", ()=>{
+  const s = localStorage.getItem("aiai_mapping_preset");
+  if(!s){ statusEl.textContent = "Ingen AiAi-mall sparad ännu."; return; }
+  try{
+    const m = JSON.parse(s);
+    setMapping(m);
+    statusEl.textContent = "AiAi-mall laddad.";
+  }catch(e){
+    statusEl.textContent = "Kunde inte läsa sparad mall.";
+  }
+});
+
+form.addEventListener("submit", async (e)=>{
+  e.preventDefault();
+  if (!fileEl.files || fileEl.files.length === 0) { statusEl.textContent = "Välj en fil först."; return; }
+
+  // Validate mapping
+  const mapping = getMapping();
+  const missing = reqFields.filter(f=>!mapping[f]);
+  if (missing.length){
+    statusEl.textContent = "Saknar mappning för: " + missing.join(", ");
+    return;
+  }
+
+  statusEl.textContent = "Analyserar…";
+  const fd = new FormData(form);
+  fd.append("mapping_json", JSON.stringify(mapping));
+  // replace file to ensure present
+  fd.set("file", fileEl.files[0]);
+
+  try{
+    const res = await fetch("/api/analyze_mapped" + window.location.search, { method:"POST", body: fd });
+    const data = await res.json();
+    if(!res.ok) throw new Error(data.detail || "Fel vid analys");
+    window.location.href = "/runs/" + data.run_id + window.location.search;
+  } catch(err){
+    statusEl.textContent = "Fel: " + err.message;
+  }
+});
+</script>
+</body>
+</html>
